@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ATH Survival Curve</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    body { font: 14px/1.4 system-ui, sans-serif; margin: 24px; }
+    .row { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+    #chart { width: 100%; max-width: 960px; height: 520px; }
+    select, input { padding: 6px 8px; }
+  </style>
+</head>
+<body>
+  <div class="row">
+    <label for="file">Choose data.json:</label>
+    <input type="file" id="file" accept=".json" />
+    <label for="ticker">Ticker:</label>
+    <select id="ticker"></select>
+  </div>
+  <div id="chart"></div>
+
+  <script>
+    let DATA = {};
+    const dd = document.getElementById("ticker");
+    const fileInput = document.getElementById("file");
+
+    function survivalFromPrices(prices) {
+      let maxSoFar = -Infinity, s = [];
+      for (const p of prices) {
+        if (p == null || !Number.isFinite(p)) continue;
+        maxSoFar = Math.max(maxSoFar, p);
+        if (!Number.isFinite(maxSoFar)) continue;
+        s.push(p / maxSoFar);
+      }
+      s.sort((a,b)=>a-b);
+      const n = s.length;
+      return { x: s, y: s.map((_, i) => 1 - (i+1)/n) }; // P(S ≥ x)
+    }
+
+    function draw(ticker) {
+      if (!DATA[ticker]) return;
+      const { x, y } = survivalFromPrices(DATA[ticker]);
+      Plotly.newPlot("chart", [{
+        x, y, mode: "lines+markers", type: "scatter", name: ticker
+      }], {
+        title: `Survival function for ${ticker}`,
+        xaxis: { title: "s_score (price / max so far)", range: [0,1] },
+        yaxis: { title: "Probability ≥ s_score", range: [0,1] },
+        margin: { t: 60, r: 20, b: 60, l: 60 }
+      });
+    }
+
+    // load JSON when file selected
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      DATA = JSON.parse(text);
+
+      // fill dropdown
+      dd.innerHTML = "";
+      Object.keys(DATA).forEach(t => {
+        const opt = document.createElement("option");
+        opt.value = opt.textContent = t;
+        dd.appendChild(opt);
+      });
+
+      // draw first ticker
+      draw(dd.value);
+    });
+
+    // re-draw when user changes ticker
+    dd.addEventListener("change", e => draw(e.target.value));
+  </script>
+</body>
+</html>
